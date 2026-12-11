@@ -1,13 +1,29 @@
-import { FPS, SPEECH, Who } from "./consts";
+import { FPS, Who } from "./consts";
+import { LINES, Line } from "./dialogue";
 import { LIP } from "./lip";
 import { BASE_POSE, LipState, Pose } from "./Actor";
 import { clamp, lerp, smooth, V2 } from "./math";
 import type { SceneId } from "./Scenes";
 
 // ───────────────────────── lipsync ─────────────────────────
-export const speakerAt = (t: number): Who | null => {
-  for (const s of SPEECH) if (t >= s.t0 - 0.04 && t <= s.t1 + 0.07) return s.who;
+export const lineAt = (t: number): Line | null => {
+  for (const l of LINES) if (t >= l.t0 - 0.05 && t <= l.t1 + 0.08) return l;
   return null;
+};
+export const speakerAt = (t: number): Who | null => lineAt(t)?.who ?? null;
+/** 0..1 "stress pulse" that fires at the start of every spoken word (drives nods, brow flashes, hand beats) */
+export const beatAt = (t: number): number => {
+  const l = lineAt(t);
+  if (!l) return 0;
+  let b = 0;
+  for (let i = 0; i < l.words.length; i++) {
+    const d = t - l.words[i].s;
+    if (d >= -0.02 && d < 0.5) {
+      const strong = i === 0 || i === l.words.length - 1 || l.words[i].e - l.words[i].s > 0.45 ? 1 : 0.62;
+      b = Math.max(b, strong * Math.exp(-Math.max(0, d) * 7.5));
+    }
+  }
+  return b;
 };
 export const lipAt = (frame: number): LipState => {
   const i = clamp(frame, 0, LIP.length - 1);
@@ -220,8 +236,8 @@ const TR: Record<Who, TK[]> = {
     { t: 5.6, x: 640 },
     { t: 6.9, x: 930 },
     { t: 7.6, x: 930 },
-    { t: 8.4, x: 680 },
-    { t: 9.0, x: 680 },
+    { t: 8.4, x: 930 },
+    { t: 9.0, x: 930 },
     { t: 10.375, x: 1230, y: 1330, cut: true },
     { t: 11.6, x: 1350 },
     { t: 26.04, x: 1350 },
@@ -232,11 +248,11 @@ const TR: Record<Who, TK[]> = {
     { t: 3.0, x: 900 },
     { t: 5.0, x: 1400 },
     { t: 6.0, x: 1380 },
-    { t: 7.3, x: 990 },
-    { t: 7.6, x: 990 },
+    { t: 7.3, x: 1250 },
+    { t: 7.6, x: 1250 },
     { t: 9.0, x: 1330 },
-    { t: 9.0001, x: 1430, y: 1368, cut: true },
-    { t: 10.375, x: 1430 },
+    { t: 9.0001, x: 1560, y: 1368, cut: true },
+    { t: 10.375, x: 1560 },
     { t: 10.3751, x: 1820, y: 1330, cut: true },
     { t: 11.9, x: 1680 },
     { t: 26.04, x: 1680 },
@@ -289,25 +305,35 @@ export const placeAt = (who: Who, t: number) => {
   return { x: s.x, y: s.y, walk: clamp((s.v - 25) / 120), phase: PHASE[who][f] };
 };
 
-// ───────────────────────── shots & camera ─────────────────────────
-export interface CamKey { t: number; cx: number; cy: number; z: number }
-export interface Shot { t0: number; t1: number; scene: SceneId; cast: Who[]; cam: CamKey[] }
+// ───────────────────────── gaze (who looks at whom) ─────────────────────────
+export const partnerOf = (who: Who, t: number): Who | null => {
+  if (t < 26.04) return who === "Y" ? "M" : who === "M" ? "Y" : null;
+  if (t < 45.375) return who === "M" ? "W" : who === "W" ? "M" : null;
+  if (who === "M") return "E";
+  if (who === "E") return "M";
+  if (who === "B") return "E";
+  return null;
+};
 
+// ───────────────────────── shots & camera ─────────────────────────
+// Framing is computed from where the actors REALLY stand every frame, so nobody is ever cut by the frame edge.
+export type Cut = "full" | "knee" | "waist";
+export interface Shot { t0: number; t1: number; scene: SceneId; cast: Who[]; frame: Who[]; cut: Cut; lead?: Who; tight?: number }
 export const SHOTS: Shot[] = [
-  { t0: 0, t1: 9.0, scene: "yard", cast: ["Y", "M"], cam: [{ t: 0, cx: 1000, cy: 1110, z: 1.12 }, { t: 3, cx: 1060, cy: 1110, z: 1.14 }, { t: 6, cx: 1160, cy: 1110, z: 1.16 }, { t: 9, cx: 1240, cy: 1110, z: 1.2 }] },
-  { t0: 9.0, t1: 10.375, scene: "yard", cast: ["Y", "M"], cam: [{ t: 9.0, cx: 1510, cy: 1300, z: 1.18 }, { t: 10.375, cx: 1510, cy: 1310, z: 1.28 }] },
-  { t0: 10.375, t1: 26.04, scene: "yard", cast: ["Y", "M"], cam: [
-    { t: 10.375, cx: 1400, cy: 1030, z: 1.95 }, { t: 12.5, cx: 1500, cy: 1030, z: 1.9 }, { t: 18, cx: 1510, cy: 1025, z: 2.0 },
-    { t: 23.5, cx: 1515, cy: 1020, z: 2.15 }, { t: 26.04, cx: 1515, cy: 1020, z: 2.25 }] },
-  { t0: 26.04, t1: 34.71, scene: "wall", cast: ["W", "M"], cam: [{ t: 26.04, cx: 960, cy: 1010, z: 1.45 }, { t: 30, cx: 985, cy: 1010, z: 1.6 }, { t: 34.71, cx: 1020, cy: 1010, z: 1.75 }] },
-  { t0: 34.71, t1: 35.875, scene: "wall", cast: ["W", "M"], cam: [{ t: 34.71, cx: 800, cy: 905, z: 2.8 }, { t: 35.875, cx: 795, cy: 905, z: 3.0 }] },
-  { t0: 35.875, t1: 45.375, scene: "wall", cast: ["W", "M"], cam: [{ t: 35.875, cx: 960, cy: 1130, z: 1.0 }, { t: 40, cx: 975, cy: 1120, z: 1.08 }, { t: 44, cx: 1040, cy: 1100, z: 1.14 }, { t: 45.375, cx: 1040, cy: 1100, z: 1.16 }] },
-  { t0: 45.375, t1: 49.75, scene: "forest", cast: ["M", "E", "B"], cam: [{ t: 45.375, cx: 1140, cy: 1110, z: 0.98 }, { t: 49.75, cx: 1145, cy: 1105, z: 1.04 }] },
-  { t0: 49.75, t1: 51.375, scene: "forest", cast: ["M", "E", "B"], cam: [{ t: 49.75, cx: 860, cy: 890, z: 2.4 }, { t: 51.375, cx: 870, cy: 890, z: 2.5 }] },
-  { t0: 51.375, t1: 54.54, scene: "forest", cast: ["M", "E", "B"], cam: [{ t: 51.375, cx: 1230, cy: 900, z: 2.2 }, { t: 54.54, cx: 1215, cy: 890, z: 2.35 }] },
-  { t0: 54.54, t1: 55.625, scene: "forest", cast: ["M", "E", "B"], cam: [{ t: 54.54, cx: 860, cy: 890, z: 2.6 }, { t: 55.625, cx: 865, cy: 890, z: 2.5 }] },
-  { t0: 55.625, t1: 56.5, scene: "forest", cast: ["M", "E", "B"], cam: [{ t: 55.625, cx: 1230, cy: 900, z: 2.3 }, { t: 56.5, cx: 1228, cy: 900, z: 2.35 }] },
-  { t0: 56.5, t1: 99, scene: "forest", cast: ["M", "E", "B"], cam: [{ t: 56.5, cx: 1130, cy: 1110, z: 1.0 }, { t: 62, cx: 1140, cy: 1105, z: 1.04 }, { t: 65.3, cx: 1060, cy: 1105, z: 1.0 }] },
+  { t0: 0, t1: 9.0, scene: "yard", cast: ["Y", "M"], frame: ["Y", "M"], cut: "full" },
+  { t0: 9.0, t1: 10.375, scene: "yard", cast: ["Y", "M"], frame: ["Y", "M"], cut: "knee" },
+  { t0: 10.375, t1: 26.04, scene: "yard", cast: ["Y", "M"], frame: ["Y", "M"], cut: "waist" },
+  { t0: 26.04, t1: 34.71, scene: "wall", cast: ["W", "M"], frame: ["W", "M"], cut: "knee" },
+  { t0: 34.71, t1: 35.95, scene: "wall", cast: ["W", "M"], frame: ["W", "M"], cut: "waist", lead: "W" },
+  { t0: 35.95, t1: 45.375, scene: "wall", cast: ["W", "M"], frame: ["W", "M"], cut: "full" },
+  { t0: 45.375, t1: 49.75, scene: "forest", cast: ["M", "E", "B"], frame: ["M", "E", "B"], cut: "full" },
+  { t0: 49.75, t1: 51.375, scene: "forest", cast: ["M", "E", "B"], frame: ["M", "E", "B"], cut: "waist", lead: "M" },
+  { t0: 51.375, t1: 54.54, scene: "forest", cast: ["M", "E", "B"], frame: ["M", "E", "B"], cut: "waist", lead: "E" },
+  { t0: 54.54, t1: 55.625, scene: "forest", cast: ["M", "E", "B"], frame: ["M", "E", "B"], cut: "waist", lead: "M" },
+  { t0: 55.625, t1: 56.5, scene: "forest", cast: ["M", "E", "B"], frame: ["M", "E", "B"], cut: "waist", lead: "E" },
+  { t0: 56.5, t1: 59.4, scene: "forest", cast: ["M", "E", "B"], frame: ["M", "E", "B"], cut: "full" },
+  { t0: 59.4, t1: 62.0, scene: "forest", cast: ["M", "E", "B"], frame: ["M", "E", "B"], cut: "knee", lead: "E" },
+  { t0: 62.0, t1: 99, scene: "forest", cast: ["M", "E", "B"], frame: ["M", "E", "B"], cut: "full" },
 ];
 export const shotAt = (t: number) => {
   let s = SHOTS[0];
@@ -316,41 +342,56 @@ export const shotAt = (t: number) => {
 };
 
 // emphasis kicks: sudden small push-ins on emotional beats (seconds)
-const KICKS = [3.0, 7.3, 19.1, 23.8, 33.2, 38.3, 41.5, 46.8, 52.4, 59.5, 63.9];
+const KICKS = [3.0, 7.0, 19.1, 23.8, 33.2, 38.3, 41.5, 46.8, 52.4, 59.5, 63.9];
+
+const SAFE_BOTTOM = 1560; // captions live below this line
 
 export const cameraAt = (t: number) => {
   const s = shotAt(t);
-  const k = s.cam;
-  let i = 0;
-  for (let j = 0; j < k.length; j++) if (k[j].t <= t) i = j;
-  const a = k[i];
-  const b = k[Math.min(i + 1, k.length - 1)];
-  const u = b.t > a.t ? clamp((t - a.t) / (b.t - a.t)) : 0;
-  const e = u; // linear between keys → constant slow push
-  let cx = lerp(a.cx, b.cx, e);
-  let cy = lerp(a.cy, b.cy, e);
-  let z = lerp(a.z, b.z, e);
-  // wide yard shot: auto-frame both actors (never lose one off the edge)
-  if (s.t0 === 0) {
-    let mx = 0, sp = 0, my = 0;
-    const N = 9;
+  const poseDrop = (w: Who) => poseAt(w, t).drop;
+  let minX = 1e9, maxX = -1e9, top = 1e9, bot = -1e9, sx = 0, n = 0;
+  for (const w of s.frame) {
+    // average over a short window → smooth, never jumps while someone walks
+    let x = 0, y = 0;
+    const N = 5;
     for (let i = 0; i < N; i++) {
-      const tt = clamp(t - 0.5 + (i / (N - 1)) * 1.0, 0, 8.99);
-      const yx = trackAt("Y", tt).x, mxx = trackAt("M", tt).x;
-      mx += (yx + mxx) / 2 / N;
-      sp += Math.abs(yx - mxx) / N;
+      const tt = clamp(t - 0.3 + (i / (N - 1)) * 0.6, s.t0 + 0.001, s.t1 - 0.001);
+      const tr = trackAt(w, tt);
+      x += tr.x / N;
+      y += tr.y / N;
     }
-    cx = mx;
-    z = clamp(1080 * 0.74 / (sp + 330), 0.92, 1.28);
-    cy = 1120 + (1.28 - z) * 70;
-    my = 0;
+    const d = poseDrop(w);
+    const hw = w === "E" || w === "B" ? 205 : 195;
+    minX = Math.min(minX, x - hw);
+    maxX = Math.max(maxX, x + hw);
+    top = Math.min(top, y - 560 + d * 170);
+    const bottom = s.cut === "full" ? y + 60 : s.cut === "knee" ? y - 90 + d * 50 : y - 250 + d * 90;
+    bot = Math.max(bot, bottom);
+    if (w === s.lead || (!s.lead && w === speakerAt(t))) sx = x;
+    n++;
   }
+  const bw = maxX - minX;
+  const bh = bot - top;
+  let z = clamp(Math.min((1080 * 0.97) / bw, (SAFE_BOTTOM * 0.96) / bh), 0.82, s.cut === "full" ? 1.5 : s.cut === "knee" ? 1.85 : 2.1);
+  const u = clamp((t - s.t0) / Math.max(0.5, Math.min(s.t1, s.t0 + 12) - s.t0));
+  z *= 1 + 0.05 * u; // slow push-in
+  const half = 540 / z;
+  let cx = (minX + maxX) / 2;
+  if (sx) {
+    // lean towards whoever is talking, but keep everyone in frame
+    const lo = maxX + 24 - half;
+    const hi = minX - 24 + half;
+    const want = cx + (sx - cx) * 0.3;
+    cx = lo <= hi ? clamp(want, lo, hi) : cx;
+  }
+  const boxCy = (top + bot) / 2;
+  let cy = boxCy + (960 - SAFE_BOTTOM / 2 - 10) / z;
   // punch-in on every cut
   const since = t - s.t0;
-  z *= 1 + 0.05 * Math.exp(-since * 9);
+  z *= 1 + 0.04 * Math.exp(-since * 9);
   for (const kk of KICKS) {
     const d = t - kk;
-    if (d >= 0 && d < 1.2) z *= 1 + 0.035 * Math.exp(-d * 3.2) * Math.min(1, d * 14);
+    if (d >= 0 && d < 1.2) z *= 1 + 0.03 * Math.exp(-d * 3.2) * Math.min(1, d * 14);
   }
   // handheld
   cx += Math.sin(t * 1.7) * 3.5 + Math.sin(t * 4.1) * 1.4;

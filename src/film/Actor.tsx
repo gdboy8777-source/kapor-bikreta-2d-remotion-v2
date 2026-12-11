@@ -43,6 +43,11 @@ export interface LipState {
 // ───────────────────────── defs ─────────────────────────
 export const CastDefs: React.FC = () => (
   <defs>
+    <radialGradient id="contactShadow">
+      <stop offset="0" stopColor="#120a05" stopOpacity="0.55" />
+      <stop offset="0.6" stopColor="#120a05" stopOpacity="0.22" />
+      <stop offset="1" stopColor="#120a05" stopOpacity="0" />
+    </radialGradient>
     <pattern id="lungiMaroon" width="38" height="38" patternUnits="userSpaceOnUse">
       <rect width="38" height="38" fill="#5a2230" />
       <path d="M19,3 L33,19 L19,35 L5,19 Z" fill="none" stroke="#e8d6b4" strokeWidth="2.6" opacity="0.9" />
@@ -181,8 +186,12 @@ const Arm: React.FC<{ s: V2; target: V2; side: -1 | 1; id: CastId; prop: string;
     <g>
       {parts}
       <g transform={`translate(${hand[0]},${hand[1]}) rotate(${deg})`}>
-        <ellipse cx={8} cy={side * -11} rx={12} ry={7} fill={o.skin} stroke={INK} strokeWidth={3.5} transform={`rotate(${side * -25} 8 ${side * -11})`} />
+        {[-38, -14, 12, 36].map((a, i) => (
+          <ellipse key={i} cx={Math.cos((a * Math.PI) / 180) * 25} cy={Math.sin((a * Math.PI) / 180) * 25} rx={13 - (i === 3 ? 2 : 0)} ry={6.4} fill={o.skin} stroke={INK} strokeWidth={3.2} transform={`rotate(${a * 0.8} ${Math.cos((a * Math.PI) / 180) * 25} ${Math.sin((a * Math.PI) / 180) * 25})`} />
+        ))}
+        <ellipse cx={8} cy={side * -13} rx={13} ry={7.4} fill={o.skin} stroke={INK} strokeWidth={3.5} transform={`rotate(${side * -30} 8 ${side * -13})`} />
         <circle r={21} fill={o.skin} stroke={INK} strokeWidth={4} />
+        <path d="M -8,12 q 8,8 18,2" stroke="#fff" strokeOpacity={0.22} strokeWidth={5} fill="none" strokeLinecap="round" />
         <path d="M 6,-7 q 9,0 12,5 M 6,0 q 10,2 13,7" stroke={INK} strokeOpacity={0.4} strokeWidth={2.5} fill="none" strokeLinecap="round" />
       </g>
       {prop === "gourd" && (
@@ -396,9 +405,13 @@ export interface ActorProps {
   walk?: number;
   opacity?: number;
   seed?: number;
+  beat?: number; // word-stress pulse of this speaker (0..1)
+  react?: number; // stress pulse of the person this actor is listening to
+  talk?: number; // 0..1 smoothed 'is in the middle of a line'
+  filter?: string; // url(#…) lighting filter
 }
 
-export const Actor: React.FC<ActorProps> = ({ id, pose, t, f, x, y, scale = 1, flip = false, lip, phase = 0, walk = 0, opacity = 1, seed = 1 }) => {
+export const Actor: React.FC<ActorProps> = ({ id, pose, t, f, x, y, scale = 1, flip = false, lip, phase = 0, walk = 0, opacity = 1, seed = 1, beat = 0, react = 0, talk = 0, filter }) => {
   const spec = SPECS[id];
   const talking = !!lip && lip.open > 0.04;
   const en = lip ? lip.energy : 0;
@@ -406,7 +419,7 @@ export const Actor: React.FC<ActorProps> = ({ id, pose, t, f, x, y, scale = 1, f
   const bob = walk > 0.02 ? -Math.abs(Math.sin(phase)) * 11 * walk : 0;
   const breath = Math.sin(t * 2.1 + seed) * 2.2;
   const idle = drift(t * 0.7, seed * 3) * 1.4;
-  const nod = lip ? Math.sin(t * 9.5 + seed) * en * 1.8 : 0;
+  const nod = (lip ? Math.sin(t * 9.5 + seed) * en * 1.8 : 0) + beat * 3.2 - react * 1.1;
   const lean = pose.lean + Math.sin(phase) * 2.2 * walk + walk * 3.2 + idle + nod * 0.5;
   const hip: V2 = [pose.tx, hipY + bob];
   const R = (p: V2): V2 => rotp([p[0] + hip[0], p[1] + hip[1]], lean, hip);
@@ -416,23 +429,34 @@ export const Actor: React.FC<ActorProps> = ({ id, pose, t, f, x, y, scale = 1, f
   const neck = R([0, -236]);
 
   const swing = pose.carry || pose.pa || pose.pb ? 0 : walk;
+  const free = !pose.carry && !pose.pa && !pose.pb && pose.drop < 0.3 && walk < 0.05;
+  const hov = free ? talk : 0;
+  const aRest = pose.a[1] > 150;
+  const bRest = pose.b[1] > 150;
+  const pa: V2 = aRest ? [pose.a[0] + (-72 - pose.a[0]) * hov, pose.a[1] + (124 - pose.a[1]) * hov] : pose.a;
+  const pb: V2 = bRest ? [pose.b[0] + (72 - pose.b[0]) * hov, pose.b[1] + (112 - pose.b[1]) * hov] : pose.b;
+  const gAmtA = Math.max(pose.ga, aRest ? hov * 0.95 : 0);
+  const gAmtB = Math.max(pose.gb, bRest ? hov * 0.8 : 0);
   const gest = (amt: number, side: number): V2 => {
     if (amt <= 0.001) return [0, 0];
-    const e = 0.35 + 0.9 * en;
+    const e = 0.35 + 0.9 * en + 1.0 * beat;
     const tt = t * 6.6 + side * 1.7 + seed;
-    return [Math.sin(tt) * 26 * amt * e * side * -1, Math.sin(tt * 0.83 + 1) * 24 * amt * e - Math.max(0, Math.sin(tt * 1.7)) * 8 * amt];
+    return [
+      Math.sin(tt) * 26 * amt * e * side * -1 + side * beat * 14 * amt,
+      Math.sin(tt * 0.83 + 1) * 24 * amt * e - Math.max(0, Math.sin(tt * 1.7)) * 8 * amt - beat * 30 * amt,
+    ];
   };
-  const ga = gest(pose.ga, -1);
-  const gb = gest(pose.gb, 1);
+  const ga = gest(gAmtA, -1);
+  const gb = gest(gAmtB, 1);
   const wa = Math.sin(phase + Math.PI) * 44 * swing;
   const wb = Math.sin(phase) * 44 * swing;
-  const tA: V2 = [shL[0] + pose.a[0] + ga[0] + wa * 0.5, shL[1] + pose.a[1] + ga[1] - Math.abs(wa) * 0.2];
-  const tB: V2 = [shR[0] + pose.b[0] + gb[0] + wb * 0.5, shR[1] + pose.b[1] + gb[1] - Math.abs(wb) * 0.2];
+  const tA: V2 = [shL[0] + pa[0] + ga[0] + wa * 0.5, shL[1] + pa[1] + ga[1] - Math.abs(wa) * 0.2];
+  const tB: V2 = [shR[0] + pb[0] + gb[0] + wb * 0.5, shR[1] + pb[1] + gb[1] - Math.abs(wb) * 0.2];
   const carry = pose.carry;
   const mid: V2 = [(tA[0] + tB[0]) / 2, (tA[1] + tB[1]) / 2];
 
   const fs: FaceState = {
-    hx: pose.hx, hy: pose.hy, ex: pose.ex, ey: pose.ey, bro: pose.bro + (talking ? en * 0.12 : 0), ang: pose.ang, lid: pose.lid,
+    hx: pose.hx, hy: pose.hy + beat * 0.22 + react * 0.08, ex: pose.ex, ey: pose.ey, bro: pose.bro + (talking ? en * 0.12 : 0) + beat * 0.28 + react * 0.12, ang: pose.ang, lid: pose.lid,
     blink: blinkAt(t, seed), smile: pose.smile, mo: pose.mo, chew: pose.chew,
     speaking: talking, open: lip ? lip.open : 0, shape: lip ? lip.shape : 0, f, push: 0,
   };
@@ -440,7 +464,9 @@ export const Actor: React.FC<ActorProps> = ({ id, pose, t, f, x, y, scale = 1, f
 
   return (
     <g transform={`translate(${x},${y}) scale(${flip ? -scale : scale},${scale})`} opacity={opacity}>
-      <ellipse cx={0} cy={6} rx={150 + pose.drop * 40} ry={22} fill="#000" opacity={0.2} />
+      <ellipse cx={34} cy={8} rx={(190 + pose.drop * 50) * 1.0} ry={26} fill="url(#contactShadow)" />
+      <ellipse cx={4} cy={6} rx={118 + pose.drop * 40} ry={15} fill="#150c06" opacity={0.42} />
+      <g filter={filter}>
       <g transform={`translate(0,${bob})`}>
         <Lower id={id} hipY={hipY - bob} drop={pose.drop} phase={phase} walk={walk} />
       </g>
@@ -463,6 +489,7 @@ export const Actor: React.FC<ActorProps> = ({ id, pose, t, f, x, y, scale = 1, f
       </g>
       <Arm s={shL} target={tA} side={-1} id={id} prop={pose.pa} />
       <Arm s={shR} target={tB} side={1} id={id} prop={pose.pb} />
+      </g>
     </g>
   );
 };

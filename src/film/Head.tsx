@@ -57,16 +57,29 @@ const Eye: React.FC<{ id: string; side: -1 | 1; spec: Spec; lid: number; px: num
   const clip = `eye-${id}-${side}`;
   return (
     <g transform={`scale(${scaleX},1)`}>
+      <defs>
+        <radialGradient id={`iris-${id}-${side}`} cx="0.45" cy="0.4" r="0.7">
+          <stop offset="0" stopColor="#a87a45" />
+          <stop offset="0.55" stopColor="#5e3b1f" />
+          <stop offset="1" stopColor="#24130a" />
+        </radialGradient>
+      </defs>
       <clipPath id={clip}>
         <ellipse rx={rx} ry={ry} />
       </clipPath>
       <ellipse rx={rx} ry={ry} fill="#fffdf6" />
       <g clipPath={`url(#${clip})`}>
-        <circle cx={px} cy={py} r={11.5 * spec.eyeScale} fill={INK} />
-        <circle cx={px + 3.5} cy={py - 4.5} r={3.6} fill="#fff" />
+        <ellipse rx={rx} ry={ry} fill="#d9cfc0" opacity={0.0} />
+        <rect x={-rx} y={-ry} width={rx * 2} height={ry * 0.9} fill="#b9a99a" opacity={0.35} />
+        <circle cx={px} cy={py + 3} r={12.6 * spec.eyeScale} fill={`url(#iris-${id}-${side})`} stroke="#1a0e08" strokeWidth={1.6} />
+        <circle cx={px} cy={py + 3} r={6.2 * spec.eyeScale} fill="#0d0708" />
+        <circle cx={px + 4.2} cy={py - 2.2} r={4.3} fill="#fff" />
+        <circle cx={px - 4.4} cy={py + 7.6} r={1.9} fill="#fff" opacity={0.85} />
         {L > 0.01 && <rect x={-rx - 3} y={-ry - 3} width={rx * 2 + 6} height={lidY + ry + 3} fill={spec.skin} />}
       </g>
       <ellipse rx={rx} ry={ry} fill="none" stroke={INK} strokeWidth={spec.lashes ? 4.6 : 4} />
+      <path d={`M ${-rx - 1},-2 A ${rx + 1} ${ry + 1} 0 0 1 ${rx + 1},-2`} stroke={INK} strokeWidth={spec.lashes ? 8 : 6.4} fill="none" strokeLinecap="round" />
+      <path d={`M ${-rx + 4},${ry + 9} Q 0,${ry + 17} ${rx - 4},${ry + 9}`} stroke={INK} strokeOpacity={0.22} strokeWidth={2.4} fill="none" strokeLinecap="round" />
       {L > 0.04 && <path d={`M ${-rx},${lidY} Q 0,${lidY + 3} ${rx},${lidY}`} stroke={INK} strokeWidth={4.2} fill="none" />}
       {spec.lashes && <path d={`M ${side * 16},-16 l ${side * 11},-9 M ${side * 19},-8 l ${side * 11},-3`} stroke={INK} strokeWidth={3.6} strokeLinecap="round" />}
       {spec.bags && <path d={`M ${-rx + 2},${ry + 6} Q 0,${ry + 14} ${rx - 2},${ry + 6}`} stroke={INK} strokeOpacity={0.45} strokeWidth={2.6} fill="none" strokeLinecap="round" />}
@@ -109,8 +122,9 @@ const Mouth: React.FC<{ s: FaceState; spec: Spec }> = ({ s, spec }) => {
   const ey = -s.smile * 5;
   return (
     <g>
+      <path d={`M ${-w * 0.55},${ey + 11 + chewY * 0.3 + s.smile * 3} Q 0,${cy + 12 + chewY * 0.4} ${w * 0.55},${ey + 11 + chewY * 0.3 + s.smile * 3}`} stroke="#7a3328" strokeOpacity={0.4} strokeWidth={3.4} fill="none" strokeLinecap="round" />
       <path d={`M ${-w},${ey + chewY * 0.3} Q 0,${cy} ${w},${ey + chewY * 0.3}`} {...line} />
-      {s.smile > 0.55 && <path d={`M ${-w + 2},${ey + 1} Q 0,${cy + 3} ${w - 2},${ey + 1} Q 0,${cy - 3} ${-w + 2},${ey + 1} Z`} fill="#fffdf6" opacity={0.0} />}
+      {s.smile > 0.55 && <path d={`M ${-w + 2},${ey + 1} Q 0,${cy + 3} ${w - 2},${ey + 1} Q 0,${cy - 3} ${-w + 2},${ey + 1} Z`} fill="#fffdf6" opacity={Math.min(1, (s.smile - 0.55) * 2.4)} />}
       {s.chew > 0.2 && <path d={`M ${-w * 0.6},${chewY + 3} Q 0,${chewY + 8} ${w * 0.6},${chewY + 3}`} stroke={INK} strokeWidth={2.4} fill="none" opacity={0.45} />}
     </g>
   );
@@ -297,6 +311,12 @@ export const Head: React.FC<{ spec: Spec; s: FaceState }> = ({ spec, s }) => {
         <ellipse cx={15 - hx * 8} cy={-8} rx={rx} ry={ry} fill={spec.skin} />
         {spec.stubble && <path d={`M -130,26 C -96,58 -70,84 ${fx * 0.4},88 C 70,84 96,58 130,26 L 130,170 L -130,170 Z`} fill={INK} opacity={0.2} />}
         {rage > 0.01 && <ellipse rx={rx} ry={ry} fill="#d8322a" opacity={rage * 0.26} />}
+        <g transform={`translate(${fx * 0.7},${fy * 0.7})`}>
+          <ellipse cx={-10} cy={-62} rx={52} ry={20} fill="#fff" opacity={0.12} />
+          <ellipse cx={-48} cy={26} rx={20} ry={11} fill="#fff" opacity={0.11} />
+          <ellipse cx={46} cy={26} rx={20} ry={11} fill="#fff" opacity={0.07} />
+          <ellipse cx={nose * 0.5 + 8} cy={80} rx={40} ry={16} fill={spec.skinShade} opacity={0.28} />
+        </g>
         {/* cheeks puff while chewing + blush */}
         <g transform={`translate(${fx},${fy})`}>
           <circle cx={-62} cy={40} r={19 + s.chew * 3} fill="#e8788a" opacity={0.22 + Math.max(0, s.smile) * 0.25} />
@@ -344,6 +364,8 @@ export const Head: React.FC<{ spec: Spec; s: FaceState }> = ({ spec, s }) => {
         )}
         {/* nose */}
         <path d={`M ${nose * 0.55},8 Q ${nose * 0.55 - 11 * spec.noseSize},${30 * spec.noseSize} ${nose * 0.55 + 6},${33 * spec.noseSize}`} stroke={INK} strokeWidth={4} fill="none" strokeLinecap="round" />
+        <circle cx={nose * 0.55 + 1} cy={24 * spec.noseSize} r={6.5} fill="#fff" opacity={0.2} />
+        <path d={`M ${nose * 0.55 - 12},${34 * spec.noseSize} q 3,5 8,3 M ${nose * 0.55 + 10},${34 * spec.noseSize} q -3,5 -8,3`} stroke={INK} strokeOpacity={0.55} strokeWidth={3} fill="none" strokeLinecap="round" />
         {spec.noseRing && <circle cx={nose * 0.55 + 10} cy={32} r={5} fill="none" stroke="#e6b33c" strokeWidth={3} />}
         {spec.bindi && <circle cx={fx * 0.1} cy={-70} r={7} fill="#c8222e" stroke={INK} strokeWidth={1.5} />}
         <g transform={`translate(${nose * 0.2},60)`}>

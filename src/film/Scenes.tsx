@@ -1,6 +1,7 @@
 import React from "react";
 import { INK } from "./consts";
 import { hash } from "./math";
+import { ForestFar, ForestNear, TexOverlay, WallFar, WallNear, YardFar, YardNear } from "./Decor";
 
 export type SceneId = "yard" | "wall" | "forest";
 export const FLOOR = 1300; // default floor line in all scenes
@@ -32,7 +33,8 @@ const Yard: React.FC<{ t: number }> = ({ t }) => {
           <stop offset="1" stopColor="#bf9d68" />
         </linearGradient>
       </defs>
-      <rect x={-200} y={0} width={2800} height={1200} fill="url(#skyY)" />
+      <rect x={-200} y={-900} width={2800} height={2100} fill="url(#skyY)" />
+      <YardFar t={t} />
       {/* far foliage */}
       <g fill="#7ba05a" stroke={INK} strokeWidth={4}>
         {Array.from({ length: 14 }).map((_, i) => (
@@ -66,11 +68,12 @@ const Yard: React.FC<{ t: number }> = ({ t }) => {
         <rect key={x} x={x} y={520} width={26} height={660} fill="#8a6a35" stroke={INK} strokeWidth={4} />
       ))}
       {/* ground */}
-      <rect x={-200} y={1120} width={2800} height={900} fill="url(#gndY)" />
+      <rect x={-200} y={1120} width={2800} height={1500} fill="url(#gndY)" />
       <path d="M -200,1124 L 2600,1124.6" stroke={INK} strokeWidth={5} />
       {Array.from({ length: 40 }).map((_, i) => (
         <ellipse key={i} cx={hash(i + 30) * 2400} cy={1180 + hash(i + 50) * 700} rx={20 + hash(i) * 40} ry={5 + hash(i + 3) * 8} fill="#a78552" opacity={0.28} />
       ))}
+      <YardNear t={t} />
       {/* ground pile (where the cloth is stacked) */}
       <g>
         <ellipse cx={1700} cy={1322} rx={230} ry={30} fill="#000" opacity={0.18} />
@@ -138,7 +141,8 @@ const Wall: React.FC<{ t: number }> = ({ t }) => (
         <stop offset="1" stopColor="#bda074" />
       </linearGradient>
     </defs>
-    <rect x={-200} y={0} width={2800} height={1500} fill="#cdd9b8" />
+    <rect x={-200} y={-900} width={2800} height={2400} fill="#cdd9b8" />
+    <WallFar t={t} />
     {/* garden left: banana + bamboo fence */}
     <g>
       <rect x={-200} y={560} width={900} height={640} fill="#6f8a4a" stroke={INK} strokeWidth={4} />
@@ -159,7 +163,7 @@ const Wall: React.FC<{ t: number }> = ({ t }) => (
       ))}
     </g>
     {/* mud house wall */}
-    <path d="M 700,60 L 2600,60 L 2600,1240 L 700,1240 Z" fill="#cfb28a" stroke={INK} strokeWidth={6} />
+    <path d="M 700,-400 L 2600,-400 L 2600,1240 L 700,1240 Z" fill="#cfb28a" stroke={INK} strokeWidth={6} />
     <rect x={700} y={60} width={50} height={1180} fill="#b99a72" opacity={0.7} />
     {Array.from({ length: 18 }).map((_, i) => (
       <ellipse key={i} cx={800 + hash(i + 7) * 1700} cy={200 + hash(i + 2) * 960} rx={50 + hash(i) * 90} ry={18 + hash(i + 1) * 30} fill={i % 2 ? "#bd9f77" : "#dcc3a0"} opacity={0.5} />
@@ -183,11 +187,12 @@ const Wall: React.FC<{ t: number }> = ({ t }) => (
       ))}
     </g>
     {/* ground */}
-    <rect x={-200} y={1240} width={2800} height={800} fill="url(#gndW)" />
+    <rect x={-200} y={1240} width={2800} height={1400} fill="url(#gndW)" />
     <path d="M -200,1242 L 2600,1242.6" stroke={INK} strokeWidth={5} />
     {Array.from({ length: 22 }).map((_, i) => (
       <ellipse key={i} cx={hash(i + 71) * 2400} cy={1300 + hash(i + 9) * 520} rx={30 + hash(i) * 60} ry={7 + hash(i + 3) * 10} fill="#a98d62" opacity={0.3} />
     ))}
+    <WallNear t={t} />
     {/* terracotta pitcher + aluminium things near the wall */}
     <g>
       <ellipse cx={1500} cy={1410} rx={90} ry={16} fill="#000" opacity={0.2} />
@@ -227,7 +232,8 @@ const Forest: React.FC<{ t: number }> = ({ t }) => (
         <stop offset="1" stopColor="#a98f5e" />
       </linearGradient>
     </defs>
-    <rect x={-200} y={0} width={2800} height={1500} fill="url(#skyF)" />
+    <rect x={-200} y={-900} width={2800} height={2400} fill="url(#skyF)" />
+    <ForestFar t={t} />
     {/* distant tree masses */}
     {Array.from({ length: 16 }).map((_, i) => (
       <ellipse key={i} cx={hash(i + 3) * 2400} cy={560 + hash(i + 1) * 360} rx={170 + hash(i + 9) * 90} ry={140 + hash(i + 5) * 70} fill={i % 3 ? "#82a45a" : "#6f9650"} opacity={0.75} />
@@ -263,12 +269,13 @@ const Forest: React.FC<{ t: number }> = ({ t }) => (
       ))}
     </g>
     {/* path */}
-    <rect x={-200} y={1180} width={2800} height={900} fill="url(#gndF)" />
+    <rect x={-200} y={1180} width={2800} height={1500} fill="url(#gndF)" />
     <path d="M -200,1184 C 400,1168 900,1196 1500,1176 C 2000,1166 2400,1186 2600,1178" stroke={INK} strokeWidth={5} fill="none" />
     <path d="M -200,1210 L 2600,1206" stroke="#6d8f3a" strokeWidth={46} opacity={0.65} />
     {Array.from({ length: 36 }).map((_, i) => (
       <path key={i} d={`M ${hash(i + 40) * 2400},${1260 + hash(i + 4) * 560} q 22,-9 44,2 q -22,10 -44,-2 Z`} fill={i % 2 ? "#8a6a3a" : "#6e5a30"} opacity={0.55} />
     ))}
+    <ForestNear t={t} />
     {Array.from({ length: 30 }).map((_, i) => (
       <path key={i} d={`M ${hash(i + 70) * 2400},${1200 + hash(i + 8) * 40} l -8,-34 l 12,26 l 4,-38 l 6,38 l 10,-30 l -6,38 Z`} fill="#5d8e36" stroke={INK} strokeWidth={2.5} />
     ))}
@@ -276,7 +283,10 @@ const Forest: React.FC<{ t: number }> = ({ t }) => (
 );
 
 export const Backdrop: React.FC<{ scene: SceneId; t: number }> = ({ scene, t }) => {
-  if (scene === "yard") return <Yard t={t} />;
-  if (scene === "wall") return <Wall t={t} />;
-  return <Forest t={t} />;
+  return (
+    <g>
+      {scene === "yard" ? <Yard t={t} /> : scene === "wall" ? <Wall t={t} /> : <Forest t={t} />}
+      <TexOverlay scene={scene} />
+    </g>
+  );
 };
